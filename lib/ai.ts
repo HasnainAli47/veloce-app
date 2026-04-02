@@ -43,6 +43,18 @@ Be specific about features. Effort should be realistic for a small team.`;
 
   let lastError: Error | null = null;
 
+  // Hard cap: max 100 AI analyses (~$0.30 at gpt-4o-mini rates)
+  // Protects the demo from runaway costs if shared publicly
+  const { getRedis } = await import("./redis");
+  const countKey = "veloce:ai:total_analyses";
+  const count = (await getRedis().incr(countKey)) as number;
+  if (count > 100) {
+    return {
+      result: { features: ["Demo limit reached (100 analyses)"], category: "WEB_APP" as const, effortMin: 40, effortMax: 160, suggestedStack: ["TBD"], complexityScore: 3 },
+      rawResponse: { note: "Demo cap reached at 100 analyses (~$0.30)", count },
+    };
+  }
+
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       const response = await getOpenAI().chat.completions.create({
