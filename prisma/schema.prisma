@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+}
+
+enum BriefStatus {
+  NEW
+  UNDER_REVIEW
+  PROPOSAL_SENT
+  WON
+  ARCHIVED
+}
+
+enum BriefSource {
+  FORM
+  WEBHOOK
+}
+
+enum ProjectCategory {
+  WEB_APP
+  MOBILE
+  AI_ML
+  AUTOMATION
+  INTEGRATION
+}
+
+enum UserRole {
+  ADMIN
+  REVIEWER
+}
+
+enum EventType {
+  STATUS_CHANGE
+  NOTE_ADDED
+  ASSIGNMENT
+  AI_ANALYZED
+}
+
+model User {
+  id          String       @id @default(cuid())
+  email       String       @unique
+  password    String
+  name        String
+  role        UserRole     @default(REVIEWER)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  notes       Note[]
+  events      Event[]
+  assignments Assignment[] @relation("AssignedTo")
+  assignedBy  Assignment[] @relation("AssignedBy")
+
+  @@index([email])
+}
+
+model Brief {
+  id               String      @id @default(cuid())
+  title            String
+  description      String      @db.Text
+  budgetRange      String
+  timelineUrgency  String
+  contactName      String
+  contactEmail     String
+  contactCompany   String?
+  status           BriefStatus @default(NEW)
+  source           BriefSource @default(FORM)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  aiAnalysis       AiAnalysis?
+  notes            Note[]
+  events           Event[]
+  assignments      Assignment[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([status, createdAt])
+}
+
+model AiAnalysis {
+  id              String           @id @default(cuid())
+  briefId         String           @unique
+  brief           Brief            @relation(fields: [briefId], references: [id], onDelete: Cascade)
+  features        Json
+  category        ProjectCategory
+  effortMin       Int
+  effortMax       Int
+  suggestedStack  Json
+  complexityScore Int
+  rawResponse     Json
+  overriddenBy    String?
+  overrideReason  String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([briefId])
+  @@index([complexityScore])
+  @@index([category])
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  briefId   String
+  brief     Brief    @relation(fields: [briefId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([briefId, createdAt])
+}
+
+model Event {
+  id        String    @id @default(cuid())
+  briefId   String
+  brief     Brief     @relation(fields: [briefId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id])
+  type      EventType
+  data      Json
+  createdAt DateTime  @default(now())
+
+  @@index([briefId, createdAt])
+}
+
+model Assignment {
+  id           String   @id @default(cuid())
+  briefId      String
+  brief        Brief    @relation(fields: [briefId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation("AssignedTo", fields: [userId], references: [id])
+  assignedById String
+  assignedBy   User     @relation("AssignedBy", fields: [assignedById], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@unique([briefId, userId])
+  @@index([briefId])
+  @@index([userId])
+}
